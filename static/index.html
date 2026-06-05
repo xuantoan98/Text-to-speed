@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VieNeu TTS Studio</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">VieNeu-TTS-v2</p>
+            <h1>Voice Studio</h1>
+          </div>
+          <div class="status" id="status">Ready</div>
+        </header>
+
+        <form id="tts-form" class="layout">
+          <section class="editor">
+            <label class="field field-grow">
+              <span>Text</span>
+              <textarea
+                id="text"
+                name="text"
+                spellcheck="false"
+                required
+              >Chào bạn. Tôi là VieNeu-TTS, tôi có thể đọc tiếng Việt tự nhiên và chuyển giọng Anh Việt mượt mà.</textarea>
+            </label>
+
+            <div class="output-panel">
+              <div class="output-head">
+                <span>Output</span>
+                <a id="download-link" class="download" href="#" download hidden>Download</a>
+              </div>
+              <audio id="audio" controls hidden></audio>
+              <pre id="log" class="log">No audio yet.</pre>
+            </div>
+          </section>
+
+          <aside class="controls">
+            <fieldset>
+              <legend>Mode</legend>
+              <div class="segmented">
+                <label>
+                  <input type="radio" name="mode" value="standard" checked />
+                  <span>Standard</span>
+                </label>
+                <label>
+                  <input type="radio" name="mode" value="turbo" />
+                  <span>Turbo</span>
+                </label>
+                <label>
+                  <input type="radio" name="mode" value="remote" />
+                  <span>Remote</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Emotion</legend>
+              <select name="emotion" id="emotion">
+                <option value="natural">Natural</option>
+                <option value="storytelling">Storytelling</option>
+              </select>
+            </fieldset>
+
+            <fieldset id="remote-settings" class="is-hidden">
+              <legend>Remote</legend>
+              <label class="field">
+                <span>API base</span>
+                <input name="api_base" value="http://localhost:23333/v1" />
+              </label>
+              <label class="field">
+                <span>Model</span>
+                <input name="model_name" value="pnnbao-ump/VieNeu-TTS-v2" />
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Voice</legend>
+              <div class="voice-row">
+                <select name="voice_id" id="voice_id">
+                  <option value="">Default voice</option>
+                </select>
+                <button type="button" id="load-voices" class="icon-button" title="Load preset voices">↻</button>
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend>Clone</legend>
+              <label class="file-picker">
+                <input type="file" name="ref_audio" id="ref_audio" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg" />
+                <span id="file-label">Reference audio</span>
+              </label>
+              <label class="field">
+                <span>Reference text</span>
+                <textarea name="ref_text" id="ref_text" rows="3"></textarea>
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>Sampling</legend>
+              <label class="field">
+                <span>Emotion tag</span>
+                <select name="emotion_tag">
+                  <option value="">Auto</option>
+                  <option value="natural_tag">Natural tag</option>
+                  <option value="storytelling_tag">Storytelling tag</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Repetition penalty</span>
+                <input name="repetition_penalty" type="number" min="0.8" max="2" step="0.05" placeholder="Auto" />
+              </label>
+            </fieldset>
+
+            <button id="submit" class="primary" type="submit">Synthesize</button>
+          </aside>
+        </form>
+      </section>
+    </main>
+    <script src="/assets/app.js"></script>
+  </body>
+</html>
