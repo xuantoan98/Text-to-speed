@@ -7,7 +7,7 @@
   },
   "taskOptions": {
     "textNormalize": {
-      "skipWhenClean": false,
+      "skipWhenClean": true,
       "maxBatchChars": 2500,
       "minWordKeep": 0.95,
       "temperature": 0.1,
