@@ -25,6 +25,11 @@ OUTPUT_DIR = APP_DIR / "outputs"
 UPLOAD_DIR = APP_DIR / "uploads"
 DEFAULT_MODEL_ID = "pnnbao-ump/VieNeu-TTS-v2"
 DEFAULT_API_BASE = "http://localhost:23333/v1"
+# v3 Turbo trên CPU (ONNX): "int8" nhanh hơn fp32 và nhỏ hơn 4 lần, cần CPU có AVX-VNNI/AVX-512 VNNI
+# (máy không có VNNI thì int8 có thể méo tiếng). Đổi bằng biến môi trường VIENEU_PRECISION=fp32
+# hoặc "precision" trong từng request.
+DEFAULT_PRECISION = os.environ.get("VIENEU_PRECISION", "int8").strip().lower()
+PRECISIONS = {"fp32", "int8"}
 
 sys.path.insert(0, str(APP_DIR))
 from llm.normalize import TextNormalizer  # noqa: E402
@@ -40,6 +45,7 @@ class EngineConfig:
     emotion: str
     api_base: str
     model_name: str
+    precision: str = "fp32"
 
 
 class VieneuRuntime:
@@ -72,7 +78,11 @@ class VieneuRuntime:
             )
         elif config.mode == "turbo":
             kwargs["mode"] = "turbo"
-        elif config.mode != "standard":
+        elif config.mode == "standard":
+            # "standard" = VieNeu-TTS v3 Turbo (ghi rõ thay vì dựa vào mặc định của SDK).
+            # "turbo" ở trên là bản turbo cũ v1/v2 (GGUF), không phải v3 Turbo.
+            kwargs.update({"mode": "v3turbo", "precision": config.precision})
+        else:
             raise ValueError(f"Mode không hợp lệ: {config.mode}")
 
         return Vieneu(**kwargs)
@@ -96,6 +106,9 @@ def normalize_config(payload: dict[str, Any]) -> EngineConfig:
     emotion = str(payload.get("emotion") or "natural").strip().lower()
     api_base = str(payload.get("api_base") or DEFAULT_API_BASE).strip()
     model_name = str(payload.get("model_name") or DEFAULT_MODEL_ID).strip()
+    precision = str(payload.get("precision") or DEFAULT_PRECISION).strip().lower()
+    if precision not in PRECISIONS:
+        precision = "fp32"
 
     if mode not in {"standard", "turbo", "remote"}:
         mode = "standard"
@@ -107,6 +120,7 @@ def normalize_config(payload: dict[str, Any]) -> EngineConfig:
         emotion=emotion,
         api_base=api_base,
         model_name=model_name,
+        precision=precision if mode == "standard" else "fp32",
     )
 
 
@@ -163,6 +177,7 @@ def synthesize(payload: dict[str, Any], files: dict[str, Path]) -> dict[str, Any
         "emotion": config.emotion,
         "used_clone": bool(ref_audio),
         "used_voice": voice_id if voice_id and not ref_audio else "",
+        "precision": config.precision,
         "spoken_text": spoken_text,
         "text_normalization": {k: v for k, v in norm.items() if k != "text"},
     }
@@ -231,7 +246,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.serve_file(STATIC_DIR / "index.html", "text/html; charset=utf-8")
             return
         if parsed.path == "/api/health":
-            self.send_json({"ok": True})
+            self.send_json({"ok": True, "precision": DEFAULT_PRECISION if DEFAULT_PRECISION in PRECISIONS else "fp32"})
             return
         if parsed.path == "/api/llm/status":
             self.send_json({"ok": True, "text_normalization": NORMALIZER.status()})

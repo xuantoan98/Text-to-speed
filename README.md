@@ -176,6 +176,15 @@ python3 vieneu_tts_app/server.py --host 127.0.0.1 --port 8787
 
 Nhung khi bam synthesize, app se bao can cai SDK `vieneu`.
 
+## Model và độ chính xác (precision)
+
+`mode: standard` chạy VieNeu-TTS v3 Turbo (ONNX trên CPU). Mặc định **int8** (`DEFAULT_PRECISION` trong `server.py`): nhanh hơn fp32, model nhỏ hơn 4 lần, nhưng cần CPU có AVX-VNNI hoặc AVX-512 VNNI (máy không có VNNI thì int8 có thể méo tiếng; kiểm tra: `grep -o -m1 'avx_vnni\|avx512_vnni' /proc/cpuinfo`).
+
+- Đổi cả server về fp32: thêm `Environment=VIENEU_PRECISION=fp32` vào `~/.config/systemd/user/vieneu-tts.service`, rồi `systemctl --user daemon-reload && systemctl --user restart vieneu-tts.service`.
+- Đổi cho một request: gửi `"precision": "fp32"` hoặc `"int8"` (server nạp thêm model, tốn thêm RAM).
+- `GET /api/health` trả `{"ok": true, "precision": "..."}`; kết quả `/api/synthesize` có `precision`.
+- `mode: turbo` là bản turbo cũ v1/v2 (GGUF), không phải v3 Turbo. `emotion` không có tác dụng với v3 Turbo.
+
 ## Chuẩn hóa text bằng VAI-1.3 (tùy chọn)
 
 Trước khi đọc, Viettel VAI-1.3 viết số, ký hiệu và viết tắt tiếng Việt thành chữ ("$80,000" → "tám mươi nghìn đô la", "Q.7" → "quận bảy", "năm 2019" → "năm hai nghìn không trăm mười chín") và có thể thêm dấu phẩy cho chỗ ngắt hơi. Mọi từ khác giữ nguyên. Cơ chế port từ `remotion-test` (branch `feat/vai-llm-integration`).
