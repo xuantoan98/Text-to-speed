@@ -175,3 +175,42 @@ python3 vieneu_tts_app/server.py --host 127.0.0.1 --port 8787
 ```
 
 Nhung khi bam synthesize, app se bao can cai SDK `vieneu`.
+
+## Chuẩn hóa text bằng VAI-1.3 (tùy chọn)
+
+Trước khi đọc, Viettel VAI-1.3 viết số, ký hiệu và viết tắt tiếng Việt thành chữ ("$80,000" → "tám mươi nghìn đô la", "Q.7" → "quận bảy", "năm 2019" → "năm hai nghìn không trăm mười chín") và có thể thêm dấu phẩy cho chỗ ngắt hơi. Mọi từ khác giữ nguyên. Cơ chế port từ `remotion-test` (branch `feat/vai-llm-integration`).
+
+Bật:
+
+1. `cp .env.example .env` rồi điền `VAI_API_KEY` (không commit `.env`).
+2. Đặt `"enabled": true` trong `config/llm-routing.json`. File được đọc lại mỗi request, không cần restart; riêng `.env` chỉ nạp khi server khởi động.
+
+Tắt: `"enabled": false`, hoặc gửi `"normalize": "off"` cho một request. Khi tắt, server chạy y như trước.
+
+| File | Vai trò |
+|---|---|
+| `config/llm-routing.json` | Bật/tắt, tùy chọn tác vụ `textNormalize`, cấu hình provider |
+| `llm/vai_provider.py` | Adapter OpenAI-chat: timeout, retry, sửa JSON, log |
+| `llm/router.py` | Định tuyến, health check (cache 60 giây), fallback |
+| `llm/normalize.py` | Prompt, chia lô, kiểm tra kết quả, cache |
+| `prompts/vai/text-normalize.md` | Prompt tiếng Việt |
+| `tests/test_llm.py` | 25 test với server VAI giả lập |
+
+API:
+
+- `POST /api/synthesize` trả thêm `spoken_text` (text thật sự đã đọc) và `text_normalization` (`provider`, `reason`, `changed`, `corrections`, `usage`, `problems`).
+- `POST /api/normalize` `{"text": "..."}`: chỉ chuẩn hóa, không đọc. Dùng để xem trước.
+- `GET /api/llm/status`: đang bật hay không, `.env` đã đủ chưa.
+
+Cơ chế an toàn:
+
+- **Fallback:** routing tắt, thiếu `.env`, health check lỗi, hoặc VAI lỗi thì TTS đọc text gốc.
+- **Retry:** tối đa 2 lần cho timeout, mất mạng, 408, 429, 5xx. Không retry 400, 401, 403.
+- **Kiểm tra kết quả:** đúng số đoạn; không còn chữ số hay ký hiệu; giữ ít nhất 95% từ thường của bản gốc; không dài thêm quá mức cần để viết số thành chữ; bị cắt do hết token. Lỗi thì gửi lại cho VAI sửa, tối đa 2 vòng, dừng sớm nếu VAI lặp đúng lỗi cũ. Vẫn lỗi thì **bỏ kết quả, đọc text gốc** của lô đó.
+- **Log:** mỗi request ghi một dòng vào `logs/llm-usage.jsonl` (token, thời gian, số lần thử, mã lỗi), không ghi khóa API.
+
+Chạy test:
+
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```

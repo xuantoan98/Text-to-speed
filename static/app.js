@@ -100,6 +100,7 @@ form.addEventListener("submit", async (event) => {
       `Mode: ${result.mode}`,
       `Emotion: ${result.emotion}`,
       result.used_clone ? "Voice: cloned reference" : `Voice: ${result.used_voice || "default"}`,
+      ...normalizationLines(result.text_normalization, result.spoken_text),
     ];
     setStatus("Ready");
     setLog(details.join("\n"));
@@ -111,4 +112,53 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+const previewButton = document.querySelector("#preview-normalize");
+const vaiStatusEl = document.querySelector("#vai-status");
+
+function normalizationLines(norm, spokenText) {
+  if (!norm) return [];
+  const lines = [`VAI-1.3: ${norm.provider === "vai" ? "on" : "off"} (${norm.reason})`];
+  if (norm.provider === "vai") {
+    lines.push(`Batches: ${norm.batches}, corrections: ${norm.corrections}, tokens: ${norm.usage.prompt_tokens}/${norm.usage.completion_tokens}`);
+  }
+  for (const problem of norm.problems || []) lines.push(`! ${problem}`);
+  if (norm.changed && spokenText) lines.push("", "Text đã đọc:", spokenText);
+  return lines;
+}
+
+previewButton.addEventListener("click", async () => {
+  previewButton.disabled = true;
+  setStatus("Normalizing");
+  setLog("Đang chuẩn hóa bằng VAI-1.3...");
+  try {
+    const data = new FormData(form);
+    const response = await fetch("/api/normalize", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: data.get("text"), normalize: data.get("normalize") }),
+    });
+    const body = await response.json();
+    if (!body.ok) throw new Error(body.error || "Normalize failed");
+    const result = body.result;
+    setStatus("Ready");
+    setLog([...normalizationLines(result), "", result.changed ? "Text sẽ đọc:" : "Text sẽ đọc (không đổi):", result.text].join("\n"));
+  } catch (error) {
+    setStatus("Error");
+    setLog(error.message, true);
+  } finally {
+    previewButton.disabled = false;
+  }
+});
+
+const loadVaiStatus = async () => {
+  try {
+    const body = await (await fetch("/api/llm/status")).json();
+    const s = body.text_normalization;
+    vaiStatusEl.textContent = !s.enabled ? "(đang tắt)" : s.configured ? `(bật, ${s.model})` : "(bật, thiếu .env)";
+  } catch {
+    vaiStatusEl.textContent = "";
+  }
+};
+
 updateMode();
+loadVaiStatus();

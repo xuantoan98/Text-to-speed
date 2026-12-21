@@ -241,7 +241,23 @@ select {
   font-size: 15px;
 }
 
+.secondary {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.secondary:hover {
+  border-color: var(--accent-strong);
+  color: var(--accent-strong);
+}
+
 .primary:disabled,
+.secondary:disabled,
 .icon-button:disabled {
   cursor: wait;
   opacity: 0.6;

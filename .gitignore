@@ -2,3 +2,5 @@ __pycache__/
 .venv/
 outputs/
 uploads/
+.env
+logs/

@@ -26,6 +26,13 @@ UPLOAD_DIR = APP_DIR / "uploads"
 DEFAULT_MODEL_ID = "pnnbao-ump/VieNeu-TTS-v2"
 DEFAULT_API_BASE = "http://localhost:23333/v1"
 
+sys.path.insert(0, str(APP_DIR))
+from llm.normalize import TextNormalizer  # noqa: E402
+from llm.router import load_dotenv  # noqa: E402
+
+load_dotenv(APP_DIR)
+NORMALIZER = TextNormalizer(APP_DIR)
+
 
 @dataclass(frozen=True)
 class EngineConfig:
@@ -117,7 +124,11 @@ def synthesize(payload: dict[str, Any], files: dict[str, Path]) -> dict[str, Any
     config = normalize_config(payload)
     tts = RUNTIME.get(config)
 
-    infer_kwargs: dict[str, Any] = {"text": text}
+    # VAI-1.3 text normalization: falls back to the original text when off, failing or rejected.
+    norm = NORMALIZER.normalize(text, mode=normalize_mode(payload))
+    spoken_text = norm["text"]
+
+    infer_kwargs: dict[str, Any] = {"text": spoken_text}
     voice_id = str(payload.get("voice_id") or "").strip()
     ref_audio = files.get("ref_audio")
     ref_text = str(payload.get("ref_text") or "").strip()
@@ -152,7 +163,22 @@ def synthesize(payload: dict[str, Any], files: dict[str, Path]) -> dict[str, Any
         "emotion": config.emotion,
         "used_clone": bool(ref_audio),
         "used_voice": voice_id if voice_id and not ref_audio else "",
+        "spoken_text": spoken_text,
+        "text_normalization": {k: v for k, v in norm.items() if k != "text"},
     }
+
+
+def normalize_mode(payload: dict[str, Any]) -> str:
+    """'auto' (default) follows config/llm-routing.json; 'off' skips VAI for this request."""
+    value = str(payload.get("normalize") or "auto").strip().lower()
+    return "off" if value in {"off", "false", "0", "no"} else "auto"
+
+
+def normalize_only(payload: dict[str, Any]) -> dict[str, Any]:
+    text = str(payload.get("text") or "").strip()
+    if not text:
+        raise ValueError("Vui lòng nhập văn bản cần chuẩn hóa.")
+    return NORMALIZER.normalize(text, mode=normalize_mode(payload))
 
 
 def parse_multipart(handler: SimpleHTTPRequestHandler) -> tuple[dict[str, Any], dict[str, Path]]:
@@ -207,6 +233,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         if parsed.path == "/api/health":
             self.send_json({"ok": True})
             return
+        if parsed.path == "/api/llm/status":
+            self.send_json({"ok": True, "text_normalization": NORMALIZER.status()})
+            return
         if parsed.path == "/api/voices":
             self.handle_voices(parsed.query)
             return
@@ -221,7 +250,7 @@ class AppHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
-        if parsed.path != "/api/synthesize":
+        if parsed.path not in {"/api/synthesize", "/api/normalize"}:
             self.send_error(HTTPStatus.NOT_FOUND)
             return
 
@@ -232,7 +261,10 @@ class AppHandler(SimpleHTTPRequestHandler):
             else:
                 payload = parse_json_body(self)
                 files = {}
-            result = synthesize(payload, files)
+            if parsed.path == "/api/normalize":
+                result = normalize_only(payload)
+            else:
+                result = synthesize(payload, files)
             self.send_json({"ok": True, "result": result})
         except Exception as exc:
             body: dict[str, Any] = {"ok": False, "error": str(exc)}
